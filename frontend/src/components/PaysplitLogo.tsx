@@ -1,6 +1,18 @@
 import { useId } from "react";
 
-export function PaysplitLogo({ size = 28 }: { size?: number }) {
+interface PaysplitLogoProps {
+  size?: number;
+  variant?: "light" | "dark";
+  iconOnly?: boolean;
+  color?: string;
+}
+
+export function PaysplitLogo({
+  size = 28,
+  variant = "light",
+  iconOnly = false,
+  color = "#27A6FF",
+}: PaysplitLogoProps) {
   const maskId = useId();
 
   return (
@@ -28,7 +40,7 @@ export function PaysplitLogo({ size = 28 }: { size?: number }) {
         </defs>
         <path
           d="M11.6 3.5H20.4C21.3 3.5 22.1 3.85 22.75 4.5L27.5 9.25C28.15 9.9 28.5 10.7 28.5 11.6V20.4C28.5 21.3 28.15 22.1 27.5 22.75L22.75 27.5C22.1 28.15 21.3 28.5 20.4 28.5H11.6C10.7 28.5 9.9 28.15 9.25 27.5L4.5 22.75C3.85 22.1 3.5 21.3 3.5 20.4V11.6C3.5 10.7 3.85 9.9 4.5 9.25L9.25 4.5C9.9 3.85 10.7 3.5 11.6 3.5Z"
-          fill="#27A6FF"
+          fill={color}
           mask={`url(#${maskId})`}
         />
         <line
@@ -36,7 +48,7 @@ export function PaysplitLogo({ size = 28 }: { size?: number }) {
           y1="28.8"
           x2="6.35"
           y2="25.65"
-          stroke="#27A6FF"
+          stroke={color}
           strokeWidth="2.4"
           strokeLinecap="round"
         />
@@ -45,14 +57,20 @@ export function PaysplitLogo({ size = 28 }: { size?: number }) {
           y1="6.35"
           x2="28.8"
           y2="3.2"
-          stroke="#27A6FF"
+          stroke={color}
           strokeWidth="2.4"
           strokeLinecap="round"
         />
       </svg>
-      <span className="text-[17px] font-semibold tracking-tight text-slate-900">
-        Paysplit
-      </span>
+      {!iconOnly && (
+        <span
+          className={`text-[17px] font-semibold tracking-tight ${
+            variant === "dark" ? "text-white" : "text-slate-900"
+          }`}
+        >
+          Paysplit
+        </span>
+      )}
     </div>
   );
 }
