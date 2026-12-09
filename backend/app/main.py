@@ -14,11 +14,20 @@ app = FastAPI(
     description="Automated salary routing, double-entry ledger, and multi-adapter fintech backend.",
 )
 
-frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:3000")
+extra_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
+allowed_origins = list(
+    {
+        settings.FRONTEND_URL.rstrip("/"),
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        *[o.rstrip("/") for o in extra_origins],
+    }
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list({frontend_url, "http://localhost:3000", "http://127.0.0.1:3000"}),
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
