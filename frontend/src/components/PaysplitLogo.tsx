@@ -1,4 +1,8 @@
+import { useId } from "react";
+
 export function PaysplitLogo({ size = 28 }: { size?: number }) {
+  const maskId = useId();
+
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
       <svg
@@ -9,15 +13,42 @@ export function PaysplitLogo({ size = 28 }: { size?: number }) {
         xmlns="http://www.w3.org/2000/svg"
         className="shrink-0"
       >
-        <rect width="32" height="32" rx="8" fill="#27A6FF" />
+        <defs>
+          <mask id={maskId}>
+            <rect width="32" height="32" fill="white" />
+            <line
+              x1="4"
+              y1="28"
+              x2="28"
+              y2="4"
+              stroke="black"
+              strokeWidth="2.4"
+            />
+          </mask>
+        </defs>
         <path
-          d="M8.5 23.5L23.5 8.5"
-          stroke="white"
-          strokeWidth="2.6"
+          d="M11.6 3.5H20.4C21.3 3.5 22.1 3.85 22.75 4.5L27.5 9.25C28.15 9.9 28.5 10.7 28.5 11.6V20.4C28.5 21.3 28.15 22.1 27.5 22.75L22.75 27.5C22.1 28.15 21.3 28.5 20.4 28.5H11.6C10.7 28.5 9.9 28.15 9.25 27.5L4.5 22.75C3.85 22.1 3.5 21.3 3.5 20.4V11.6C3.5 10.7 3.85 9.9 4.5 9.25L9.25 4.5C9.9 3.85 10.7 3.5 11.6 3.5Z"
+          fill="#27A6FF"
+          mask={`url(#${maskId})`}
+        />
+        <line
+          x1="3.2"
+          y1="28.8"
+          x2="6.35"
+          y2="25.65"
+          stroke="#27A6FF"
+          strokeWidth="2.4"
           strokeLinecap="round"
         />
-        <circle cx="11.5" cy="11.5" r="2.2" fill="white" />
-        <circle cx="20.5" cy="20.5" r="2.2" fill="white" />
+        <line
+          x1="25.65"
+          y1="6.35"
+          x2="28.8"
+          y2="3.2"
+          stroke="#27A6FF"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
       </svg>
       <span className="text-[17px] font-semibold tracking-tight text-slate-900">
         Paysplit
