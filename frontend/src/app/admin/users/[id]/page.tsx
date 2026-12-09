@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -71,7 +71,7 @@ function ordinal(day: number): string {
   }
 }
 
-export default function AdminUserDetailPage() {
+function AdminUserDetailContent() {
   const params = useParams<{ id: string }>();
   const userId = params?.id;
   const router = useRouter();
@@ -686,5 +686,20 @@ export default function AdminUserDetailPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+
+export default function AdminUserDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-sm text-slate-500">
+          Loading user profile...
+        </div>
+      }
+    >
+      <AdminUserDetailContent />
+    </Suspense>
   );
 }
