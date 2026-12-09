@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, CheckCircle2, Copy, Loader2 } from "lucide-react";
-import { apiFetch, getToken, nairaToKobo, UserProfile, VirtualAccount } from "@/lib/api";
+import { apiFetch, getToken, nairaToKobo, PrimaryAccount, UserProfile } from "@/lib/api";
 import { PaysplitLogo } from "@/components/PaysplitLogo";
 
 interface KycResponse {
   kyc_status: string;
-  virtual_account: VirtualAccount;
+  virtual_account: PrimaryAccount;
 }
 
 export default function KycPage() {
@@ -22,7 +22,7 @@ export default function KycPage() {
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [virtualAccount, setVirtualAccount] = useState<VirtualAccount | null>(null);
+  const [virtualAccount, setVirtualAccount] = useState<PrimaryAccount | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -32,8 +32,8 @@ export default function KycPage() {
     }
     apiFetch<UserProfile>("/me")
       .then((me) => {
-        if (me.kyc_status === "approved" && me.virtual_account) {
-          setVirtualAccount(me.virtual_account);
+        if (me.kyc_status === "approved" && me.primary_account) {
+          setVirtualAccount(me.primary_account);
         }
       })
       .catch(() => {})

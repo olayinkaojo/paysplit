@@ -316,7 +316,7 @@ export default function DashboardPage() {
 
   function copyVirtualAccount() {
     if (!user?.primary_account) return;
-    navigator.clipboard.writeText(user.virtual_account.account_number);
+    navigator.clipboard.writeText(user.primary_account.account_number);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }

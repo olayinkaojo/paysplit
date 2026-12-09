@@ -23,7 +23,6 @@ export default function SplitRulesPage() {
   const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Create rule state
   const [name, setName] = useState("");
   const [destinationType, setDestinationType] = useState<"WALLET" | "BENEFICIARY">("WALLET");
   const [walletId, setWalletId] = useState("");
@@ -108,9 +107,10 @@ export default function SplitRulesPage() {
   }
 
   async function toggleRule(rule: SplitRule) {
+    const nextStatus = rule.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
     await apiFetch(`/split-rules/${rule.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ is_active: !rule.is_active }),
+      body: JSON.stringify({ status: nextStatus }),
     });
     await loadData();
   }
@@ -147,7 +147,6 @@ export default function SplitRulesPage() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
-        {/* Create Split Rule Form */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-5">
           <h2 className="flex items-center gap-2 text-base font-semibold text-white">
             <Plus className="h-4 w-4 text-emerald-400" /> New Split Rule
@@ -298,7 +297,6 @@ export default function SplitRulesPage() {
           </form>
         </div>
 
-        {/* Active Rules Pipeline */}
         <div className="lg:col-span-7">
           {rules.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-12 text-center">
@@ -312,70 +310,73 @@ export default function SplitRulesPage() {
             <div className="space-y-3.5">
               {[...rules]
                 .sort((a, b) => a.priority - b.priority)
-                .map((rule) => (
-                  <div
-                    key={rule.id}
-                    className={`flex flex-col justify-between gap-4 rounded-2xl border p-5 sm:flex-row sm:items-center ${
-                      rule.is_active
-                        ? "border-slate-800 bg-slate-900/70"
-                        : "border-slate-800/50 bg-slate-900/30 opacity-60"
-                    }`}
-                  >
-                    <div className="flex items-start gap-3.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 font-mono text-xs font-bold text-emerald-400">
-                        #{rule.priority}
-                      </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-base font-semibold text-white">{rule.name}</h3>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                              rule.is_active
-                                ? "bg-emerald-500/15 text-emerald-400"
-                                : "bg-slate-800 text-slate-400"
-                            }`}
-                          >
-                            {rule.is_active ? "Active" : "Paused"}
-                          </span>
+                .map((rule) => {
+                  const isActive = rule.status === "ACTIVE";
+                  return (
+                    <div
+                      key={rule.id}
+                      className={`flex flex-col justify-between gap-4 rounded-2xl border p-5 sm:flex-row sm:items-center ${
+                        isActive
+                          ? "border-slate-800 bg-slate-900/70"
+                          : "border-slate-800/50 bg-slate-900/30 opacity-60"
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 font-mono text-xs font-bold text-emerald-400">
+                          #{rule.priority}
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-base font-semibold text-white">{rule.name}</h3>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                isActive
+                                  ? "bg-emerald-500/15 text-emerald-400"
+                                  : "bg-slate-800 text-slate-400"
+                              }`}
+                            >
+                              {isActive ? "Active" : "Paused"}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {resolveDestinationLabel(rule)}
+                          </p>
                         </div>
-                        <p className="mt-1 text-xs text-slate-400">
-                          {resolveDestinationLabel(rule)}
-                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4 sm:justify-end">
+                        <span className="font-mono text-base font-bold text-white">
+                          {rule.allocation_method === "FIXED"
+                            ? formatNaira(rule.fixed_amount_kobo)
+                            : `${((rule.percentage_bps || 0) / 100).toFixed(1)}%`}
+                        </span>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleRule(rule)}
+                            title={isActive ? "Pause rule" : "Resume rule"}
+                            className="rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 transition hover:bg-slate-700 hover:text-white"
+                          >
+                            {isActive ? (
+                              <Pause className="h-3.5 w-3.5" />
+                            ) : (
+                              <Play className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteRule(rule.id)}
+                            title="Delete rule"
+                            className="rounded-lg border border-slate-700 bg-slate-800 p-2 text-rose-400 transition hover:border-rose-500/40 hover:bg-rose-500/10"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-
-                    <div className="flex items-center justify-between gap-4 sm:justify-end">
-                      <span className="font-mono text-base font-bold text-white">
-                        {rule.allocation_method === "FIXED"
-                          ? formatNaira(rule.fixed_amount_kobo)
-                          : `${((rule.percentage_bps || 0) / 100).toFixed(1)}%`}
-                      </span>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => toggleRule(rule)}
-                          title={rule.is_active ? "Pause rule" : "Resume rule"}
-                          className="rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 transition hover:bg-slate-700 hover:text-white"
-                        >
-                          {rule.is_active ? (
-                            <Pause className="h-3.5 w-3.5" />
-                          ) : (
-                            <Play className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteRule(rule.id)}
-                          title="Delete rule"
-                          className="rounded-lg border border-slate-700 bg-slate-800 p-2 text-rose-400 transition hover:border-rose-500/40 hover:bg-rose-500/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
             </div>
           )}
         </div>
