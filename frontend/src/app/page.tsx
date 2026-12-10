@@ -18,7 +18,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#05070B] text-white selection:bg-[#27A6FF] selection:text-white">
       {/* DARK BLUE GRADIENT HERO SECTION MATCHING FIGMA */}
-      <div className="relative overflow-hidden bg-[radial-gradient(ellipse_75%_75%_at_72%_45%,rgba(22,118,196,0.36),rgba(7,19,34,0.92)_58%,#04060A_100%)]">
+      <div className="relative overflow-hidden bg-[radial-gradient(ellipse_75%_75%_at_72%_45%,rgba(22,118,196,0.38),rgba(7,19,34,0.92)_58%,#04060A_100%)]">
         {/* TOP NAVIGATION */}
         <header className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
           <Link href="/">
@@ -66,10 +66,10 @@ export default function HomePage() {
           </div>
         </header>
 
-        {/* HERO SPLIT LAYOUT: LEFT COPY + CROPPED 1305x650 MACBOOK RENDER */}
-        <section className="relative mx-auto grid max-w-7xl items-center gap-6 px-6 pt-8 pb-0 lg:min-h-[620px] lg:grid-cols-12 lg:px-10">
+        {/* HERO SPLIT LAYOUT: LEFT COPY + LARGE MACBOOK RENDER */}
+        <section className="relative mx-auto grid max-w-7xl items-center gap-4 px-6 pt-8 pb-0 lg:min-h-[680px] lg:grid-cols-12 lg:px-10">
           {/* LEFT COLUMN */}
-          <div className="relative z-20 pb-12 lg:col-span-5 lg:pb-24">
+          <div className="relative z-20 pb-12 lg:col-span-5 lg:pb-28">
             <h1 className="text-4xl leading-[1.1] font-semibold tracking-tight text-white sm:text-5xl lg:text-[54px]">
               We automate salary partitions that ignite financial clarity.
             </h1>
@@ -106,12 +106,12 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* RIGHT COLUMN: CALIBRATED FOR CROPPED 1305x650 MACBOOK RENDER */}
+          {/* RIGHT COLUMN: OVERSIZED MACBOOK RENDER */}
           <div className="relative z-10 flex items-end justify-end self-end lg:col-span-7">
             <img
               src="/hero-macbook.png"
               alt="PaySplit automated salary partitioning dashboard on MacBook Pro"
-              className="w-full max-w-[880px] object-contain object-bottom-right select-none mix-blend-lighten lg:w-[116%] lg:max-w-none lg:-mr-12"
+              className="w-[125%] max-w-none object-contain object-bottom-right select-none mix-blend-lighten sm:w-[120%] lg:w-[148%] lg:-mr-24 lg:translate-y-2"
             />
           </div>
         </section>
