@@ -111,7 +111,7 @@ export default function HomePage() {
             <img
               src="/hero-macbook.png"
               alt="PaySplit automated salary partitioning dashboard on MacBook Pro"
-              className="w-[125%] max-w-none object-contain object-bottom-right select-none mix-blend-lighten sm:w-[120%] lg:w-[148%] lg:-mr-24 lg:translate-y-2"
+              className="w-full max-w-[750px] object-contain object-bottom-right select-none mix-blend-lighten lg:w-[750px] lg:-mr-10 lg:translate-y-2"
             />
           </div>
         </section>
