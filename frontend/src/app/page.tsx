@@ -18,7 +18,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#05070B] text-white selection:bg-[#27A6FF] selection:text-white">
       {/* DARK BLUE GRADIENT HERO SECTION MATCHING FIGMA */}
-      <div className="relative overflow-hidden bg-[radial-gradient(ellipse_70%_70%_at_72%_42%,rgba(22,118,196,0.34),rgba(7,19,34,0.92)_58%,#04060A_100%)]">
+      <div className="relative overflow-hidden bg-[radial-gradient(ellipse_75%_75%_at_72%_45%,rgba(22,118,196,0.36),rgba(7,19,34,0.92)_58%,#04060A_100%)]">
         {/* TOP NAVIGATION */}
         <header className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
           <Link href="/">
@@ -66,8 +66,8 @@ export default function HomePage() {
           </div>
         </header>
 
-        {/* HERO SPLIT LAYOUT: LEFT COPY + RIGHT FIGMA MACBOOK RENDER */}
-        <section className="relative mx-auto grid max-w-7xl items-center gap-8 px-6 pt-8 pb-0 lg:min-h-[620px] lg:grid-cols-12 lg:px-10">
+        {/* HERO SPLIT LAYOUT: LEFT COPY + CROPPED 1305x650 MACBOOK RENDER */}
+        <section className="relative mx-auto grid max-w-7xl items-center gap-6 px-6 pt-8 pb-0 lg:min-h-[620px] lg:grid-cols-12 lg:px-10">
           {/* LEFT COLUMN */}
           <div className="relative z-20 pb-12 lg:col-span-5 lg:pb-24">
             <h1 className="text-4xl leading-[1.1] font-semibold tracking-tight text-white sm:text-5xl lg:text-[54px]">
@@ -106,12 +106,12 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* RIGHT COLUMN: ACTUAL FIGMA MACBOOK RENDER BLENDED ON DARK BLUE GRADIENT */}
+          {/* RIGHT COLUMN: CALIBRATED FOR CROPPED 1305x650 MACBOOK RENDER */}
           <div className="relative z-10 flex items-end justify-end self-end lg:col-span-7">
             <img
               src="/hero-macbook.png"
               alt="PaySplit automated salary partitioning dashboard on MacBook Pro"
-              className="w-full max-w-[820px] object-contain object-bottom select-none mix-blend-lighten lg:-mr-10 lg:scale-[1.08] lg:origin-bottom-right"
+              className="w-full max-w-[880px] object-contain object-bottom-right select-none mix-blend-lighten lg:w-[116%] lg:max-w-none lg:-mr-12"
             />
           </div>
         </section>
