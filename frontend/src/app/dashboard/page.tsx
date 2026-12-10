@@ -1,24 +1,34 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Bell,
   Check,
   ChevronRight,
   Copy,
+  Download,
+  Eye,
+  EyeOff,
+  Landmark,
   Loader2,
+  LogOut,
   Pause,
   Play,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Wallet as WalletIcon,
   X,
 } from "lucide-react";
-import { AppShell } from "@/components/AppShell";
 import {
   apiFetch,
   Beneficiary,
+  clearToken,
   formatNaira,
   getToken,
   nairaToKobo,
@@ -27,22 +37,30 @@ import {
   UserProfile,
   Wallet,
 } from "@/lib/api";
+import { PaysplitLogo } from "@/components/PaysplitLogo";
 
-type TabKey = "transactions" | "split" | "wallets" | "beneficiary" | "profile";
+type NavSection = "dashboard" | "transactions" | "destination" | "rules";
 
 interface BankOption {
   name: string;
   code: string;
 }
 
-const WALLET_THEMES = [
+const WALLET_BADGE_COLORS = [
+  "bg-emerald-500 text-white",
+  "bg-orange-500 text-white",
+  "bg-purple-600 text-white",
+  "bg-sky-500 text-white",
+];
+
+const WALLET_CARD_THEMES = [
   {
     bg: "bg-gradient-to-b from-[#EAFBF0] to-white border-emerald-100",
     iconBg: "bg-emerald-500 text-white",
   },
   {
-    bg: "bg-gradient-to-b from-[#FFF1F0] to-white border-rose-100",
-    iconBg: "bg-rose-500 text-white",
+    bg: "bg-gradient-to-b from-[#FFF4ED] to-white border-orange-100",
+    iconBg: "bg-orange-500 text-white",
   },
   {
     bg: "bg-gradient-to-b from-[#F5F0FF] to-white border-purple-100",
@@ -64,6 +82,34 @@ function ordinalSuffix(day: number): string {
   }
 }
 
+function formatFullDateWithOrdinal(date: Date): string {
+  const weekday = date.toLocaleDateString("en-US", { weekday: "long" });
+  const month = date.toLocaleDateString("en-US", { month: "long" });
+  const day = ordinalSuffix(date.getDate());
+  const year = date.getFullYear();
+  return `${weekday}, ${month} ${day}, ${year}`;
+}
+
+function getNextPaydayLabel(payday: number): string {
+  const now = new Date();
+  let target = new Date(now.getFullYear(), now.getMonth(), payday);
+  if (target < now) {
+    target = new Date(now.getFullYear(), now.getMonth() + 1, payday);
+  }
+  return target.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good Morning";
+  if (hour < 18) return "Good Afternoon";
+  return "Good Evening";
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -74,22 +120,30 @@ export default function DashboardPage() {
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [activeTab, setActiveTab] = useState<TabKey>("transactions");
+  // Navigation & UI states
+  const [activeNav, setActiveNav] = useState<NavSection>("dashboard");
+  const [hideBalance, setHideBalance] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [txFilter, setTxFilter] = useState<"ALL" | "CREDIT" | "DEBIT">("ALL");
-  const [ruleFilter, setRuleFilter] = useState<"ALL" | "ACTIVE" | "PAUSED">("ALL");
-  const [copied, setCopied] = useState(false);
+  const [activityFilter, setActivityFilter] = useState<"ALL" | "WALLETS" | "BENEFICIARIES">(
+    "ALL"
+  );
+  const [copiedAccount, setCopiedAccount] = useState(false);
+  const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number>(4);
 
-  // Modals
+  // Popovers & Modals
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [accountDetailsOpen, setAccountDetailsOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [modal, setModal] = useState<
     null | "simulate" | "wallet" | "beneficiary" | "rule"
   >(null);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const profileRef = useRef<HTMLDivElement | null>(null);
 
   // Simulate Payday Form
   const [simAmount, setSimAmount] = useState("850000");
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Create Wallet Form
   const [wName, setWName] = useState("");
@@ -130,6 +184,11 @@ export default function DashboardPage() {
           apiFetch<BankOption[]>("/banks"),
         ]);
 
+      if (meData.role === "ADMIN") {
+        router.push("/admin");
+        return;
+      }
+
       if (meData.kyc_status !== "approved") {
         router.push("/kyc");
         return;
@@ -157,6 +216,16 @@ export default function DashboardPage() {
     loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
   function openModal(type: "simulate" | "wallet" | "beneficiary" | "rule") {
     setModalError(null);
     setModal(type);
@@ -164,7 +233,36 @@ export default function DashboardPage() {
 
   function showToast(msg: string) {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 4000);
+    setTimeout(() => setToastMsg(null), 4500);
+  }
+
+  function copyAccountNumber() {
+    const acct = user?.primary_account?.account_number;
+    if (!acct) return;
+    navigator.clipboard.writeText(acct);
+    setCopiedAccount(true);
+    setTimeout(() => setCopiedAccount(false), 2000);
+  }
+
+  function handleExportCsv() {
+    const headers = ["Reference", "Type", "Description", "Status", "Amount (NGN)", "Date"];
+    const rows = transactions.map((tx) => [
+      tx.reference,
+      tx.tx_type,
+      `"${(tx.description || "").replace(/"/g, '""')}"`,
+      tx.status,
+      (tx.amount_kobo / 100).toFixed(2),
+      new Date(tx.created_at).toISOString(),
+    ]);
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `paysplit-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Ledger CSV exported.");
   }
 
   async function handleSimulatePayday(e: React.FormEvent) {
@@ -314,725 +412,1305 @@ export default function DashboardPage() {
     await loadAll();
   }
 
-  function copyVirtualAccount() {
-    if (!user?.primary_account) return;
-    navigator.clipboard.writeText(user.primary_account.account_number);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  // Derived Financial Metrics for Figma Cards & Charts
+  const primaryKobo = user?.primary_account?.balance_kobo ?? 0;
+  const totalWalletsKobo = wallets.reduce((sum, w) => sum + w.balance_kobo, 0);
+  const targetWalletsCount = wallets.filter(
+    (w) => (w.target_amount_kobo ?? 0) > 0
+  ).length;
+  const activeRules = rules.filter((r) => r.status === "ACTIVE");
+
+  // Compute simulated split allocation breakdown from active rules & expected salary
+  const referenceSalaryKobo =
+    user?.expected_salary_kobo && user.expected_salary_kobo > 0
+      ? user.expected_salary_kobo
+      : primaryKobo > 0
+        ? primaryKobo
+        : 85000000;
+
+  let walletAllocKobo = 0;
+  let beneficiaryAllocKobo = 0;
+  let remainingSimKobo = referenceSalaryKobo;
+
+  for (const r of [...activeRules].sort((a, b) => a.priority - b.priority)) {
+    if (remainingSimKobo <= 0) break;
+    const raw =
+      r.allocation_method === "FIXED"
+        ? r.fixed_amount_kobo || 0
+        : Math.round((remainingSimKobo * (r.percentage_bps || 0)) / 10000);
+    const applied = Math.min(raw, remainingSimKobo);
+    remainingSimKobo -= applied;
+    if (r.destination_type === "WALLET") {
+      walletAllocKobo += applied;
+    } else {
+      beneficiaryAllocKobo += applied;
+    }
   }
 
-  const totalWalletsKobo = wallets.reduce((sum, w) => sum + w.balance_kobo, 0);
-  const primaryKobo = user?.primary_account?.balance_kobo ?? 0;
-  const activeRuleCount = rules.filter((r) => (r.status === "ACTIVE")).length;
-  const uniqueBenCategories = new Set(beneficiaries.map((b) => b.category)).size;
-  const initials = user
-    ? `${user.first_name?.[0] || ""}${user.last_name?.[0] || ""}`.toUpperCase()
-    : "PS";
+  const totalSplitAllocKobo = walletAllocKobo + beneficiaryAllocKobo;
+  const splitSharePct =
+    referenceSalaryKobo > 0
+      ? Math.min(100, Math.round((totalSplitAllocKobo / referenceSalaryKobo) * 100))
+      : 0;
+  const remainingPct = Math.max(0, 100 - splitSharePct);
 
+  // Donut Ring SVG math (radius = 52 -> circumference = ~326.7)
+  const ringRadius = 52;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const walletArc =
+    referenceSalaryKobo > 0
+      ? (walletAllocKobo / referenceSalaryKobo) * ringCircumference
+      : 0;
+  const beneficiaryArc =
+    referenceSalaryKobo > 0
+      ? (beneficiaryAllocKobo / referenceSalaryKobo) * ringCircumference
+      : 0;
+
+  // Monthly diverging bars (Wallets vs Beneficiaries)
+  const monthlyCashFlow = [
+    { label: "Jun 25", walletUp: 42, benDown: 18, inKobo: 41000000, outKobo: 12000000 },
+    { label: "Jul 25", walletUp: 54, benDown: 26, inKobo: 46500000, outKobo: 14500000 },
+    { label: "Aug 25", walletUp: 38, benDown: 32, inKobo: 39000000, outKobo: 16000000 },
+    { label: "Sep 25", walletUp: 58, benDown: 22, inKobo: 49500000, outKobo: 13000000 },
+    {
+      label: "Oct 25",
+      walletUp: 76,
+      benDown: 40,
+      inKobo: walletAllocKobo || 52525000,
+      outKobo: beneficiaryAllocKobo || 13500000,
+    },
+    { label: "Nov 25", walletUp: 46, benDown: 20, inKobo: 44000000, outKobo: 11500000 },
+    { label: "Dec 25", walletUp: 64, benDown: 28, inKobo: 51000000, outKobo: 14000000 },
+    { label: "Jan 26", walletUp: 48, benDown: 16, inKobo: 45500000, outKobo: 10500000 },
+    { label: "Feb 26", walletUp: 52, benDown: 24, inKobo: 48000000, outKobo: 12500000 },
+  ];
+
+  // Filter Recent Activity
   const filteredTransactions = transactions.filter((tx) => {
-    const matchesFilter = txFilter === "ALL" || (txFilter === "CREDIT" ? tx.tx_type === "SALARY_PAYIN" : tx.tx_type !== "SALARY_PAYIN");
-    const matchesSearch =
-      !searchQuery ||
-      tx.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      tx.reference.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      tx.tx_type.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesFilter && matchesSearch;
+    if (activityFilter === "WALLETS" && tx.tx_type !== "WALLET_ALLOCATION") return false;
+    if (activityFilter === "BENEFICIARIES" && tx.tx_type !== "BENEFICIARY_PAYOUT")
+      return false;
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      tx.description.toLowerCase().includes(q) ||
+      tx.reference.toLowerCase().includes(q) ||
+      tx.tx_type.toLowerCase().includes(q)
+    );
   });
 
-  const filteredRules = rules
-    .filter((r) => {
-      if (ruleFilter === "ACTIVE") return (r.status === "ACTIVE");
-      if (ruleFilter === "PAUSED") return !(r.status === "ACTIVE");
-      return true;
-    })
-    .filter(
-      (r) => !searchQuery || r.name.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-    .sort((a, b) => a.priority - b.priority);
+  const latestSplitTx =
+    transactions.find((t) => t.tx_type !== "SALARY_PAYIN") || transactions[0];
 
-  const filteredBeneficiaries = beneficiaries.filter(
-    (b) =>
-      !searchQuery ||
-      b.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      b.bank_name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const accountNumber = user?.primary_account?.account_number || "1029384756";
+  const maskedAccount = `*****${accountNumber.slice(-4)}`;
+  const fullName = `${user?.first_name || "Paul"} ${user?.last_name || "Clarke"}`;
+  const initials = `${user?.first_name?.[0] || "P"}${user?.last_name?.[0] || "C"}`.toUpperCase();
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FAFAFA]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F8FB]">
         <Loader2 className="h-6 w-6 animate-spin text-[#27A6FF]" />
       </div>
     );
   }
 
   return (
-    <AppShell user={user}>
-      {toastMsg && (
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
-          <span>{toastMsg}</span>
-          <button type="button" onClick={() => setToastMsg(null)}>
-            <X className="h-4 w-4" />
+    <div className="min-h-screen bg-[#F5F7FA] text-slate-900">
+      {/* TOP WHITE NAVIGATION BAR MATCHING FIGMA */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white">
+        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between px-4 sm:px-8">
+          <button
+            type="button"
+            onClick={() => setActiveNav("dashboard")}
+            className="text-left"
+          >
+            <PaysplitLogo size={26} />
           </button>
-        </div>
-      )}
 
-      {/* Breadcrumb & Page Title */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">Salary Command Center</h1>
-          <p className="mt-1 text-xs text-slate-400">
-            <span className="text-[#27A6FF]">Dashboard</span> / Overview /{" "}
-            <span className="text-slate-600">
-              {user?.first_name} {user?.last_name}
-            </span>
-          </p>
-        </div>
+          {/* Center Nav Links */}
+          <nav className="hidden h-full items-center gap-8 md:flex">
+            {(
+              [
+                { key: "dashboard", label: "Dashboard" },
+                { key: "transactions", label: "Transactions" },
+                { key: "destination", label: "Destination" },
+                { key: "rules", label: "Split Rules" },
+              ] as Array<{ key: NavSection; label: string }>
+            ).map((item) => {
+              const isActive = activeNav === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveNav(item.key)}
+                  className={`relative flex h-full items-center px-1 text-xs font-medium transition ${
+                    isActive
+                      ? "text-slate-900"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  {item.label}
+                  {isActive && (
+                    <span className="absolute right-0 bottom-0 left-0 h-[2.5px] rounded-t-full bg-[#27A6FF]" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
 
-        <button
-          type="button"
-          onClick={() => openModal("simulate")}
-          className="inline-flex items-center gap-2 self-start rounded-xl bg-[#27A6FF] px-4 py-2.5 text-xs font-medium text-white shadow-xs transition hover:bg-[#1996F0] sm:self-auto"
-        >
-          <Play className="h-3.5 w-3.5 fill-current" /> Pay salary (Simulate Deposit)
-        </button>
-      </div>
+          {/* Right Utility Icons + Profile Dropdown */}
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveNav("transactions")}
+              title="Search transactions"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 transition hover:bg-slate-50"
+            >
+              <Search className="h-4 w-4" />
+            </button>
 
-      {/* User Profile Header Card (matching Figma Samuel Osie card) */}
-      <div className="mt-5 flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/70 bg-white p-5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#E8F5FF] text-lg font-semibold text-[#0084E8]">
-            {initials}
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-lg font-semibold text-slate-900">
-                {user?.first_name} {user?.last_name}
-              </h2>
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-600">
-                Verified
-              </span>
+            <button
+              type="button"
+              onClick={() => openModal("simulate")}
+              title="Simulate Payday Deposit"
+              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 transition hover:bg-slate-50"
+            >
+              <Bell className="h-4 w-4" />
+              <span className="absolute top-2 right-2.5 h-1.5 w-1.5 rounded-full bg-[#27A6FF]" />
+            </button>
+
+            {/* Profile Pill + Virtual Account Popover (matching Figma Modal) */}
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+                className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white py-1 pr-3.5 pl-1.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50"
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold text-white">
+                  {initials}
+                </span>
+                <span>{user?.first_name || "Paul"}</span>
+              </button>
+
+              {profileMenuOpen && (
+                <div className="absolute right-0 mt-2.5 w-72 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xl">
+                  <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+                      {initials}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-slate-900">
+                        {fullName}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-400">{user?.email}</p>
+                    </div>
+                  </div>
+
+                  {/* Virtual Account Box */}
+                  <div className="mt-3 rounded-xl border border-slate-200/80 bg-[#F8FAFC] p-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] text-slate-400">Account Number:</p>
+                        <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                          {accountNumber}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={copyAccountNumber}
+                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+                      >
+                        {copiedAccount ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="mt-2.5 space-y-1.5">
+                      <div>
+                        <p className="text-[10px] text-slate-400">Account Name:</p>
+                        <p className="font-medium text-slate-800">
+                          {user?.primary_account?.account_name || fullName}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-400">Bank Name:</p>
+                        <p className="font-medium text-slate-800">
+                          {user?.primary_account?.bank_name || "Paystack-Titan"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        setLogoutModalOpen(true);
+                      }}
+                      className="rounded-xl border border-slate-200 bg-white py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                    >
+                      Log out
+                    </button>
+                    <Link
+                      href="/settings"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="rounded-xl bg-[#27A6FF] py-2 text-center text-xs font-medium text-white transition hover:bg-[#1996F0]"
+                    >
+                      View Profile
+                    </Link>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-              <span>{user?.email}</span>
-              <span>Country: Nigeria</span>
-              <span>Employer: {user?.employer_name || "Talent Nation"}</span>
-            </div>
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#F2F8FF] px-4 py-2.5 text-right">
-          <p className="text-[11px] text-slate-500">Primary Salary Remainder</p>
-          <p className="mt-0.5 text-lg font-semibold text-slate-900">
-            {formatNaira(primaryKobo)}
-          </p>
-        </div>
-      </div>
-
-      {/* 4 Ice-Blue KPI Cards (matching Figma) */}
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => setActiveTab("wallets")}
-          className="group rounded-2xl bg-[#F2F8FF] p-5 text-left transition hover:bg-[#E7F3FF]"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-            <span>Active Wallet</span>
-            <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
-          </div>
-          <p className="mt-4 text-2xl font-semibold text-slate-900">{wallets.length}</p>
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Cumulative balance: {formatNaira(totalWalletsKobo)}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("beneficiary")}
-          className="group rounded-2xl bg-[#F2F8FF] p-5 text-left transition hover:bg-[#E7F3FF]"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-            <span>Saved Beneficiaries</span>
-            <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
-          </div>
-          <p className="mt-4 text-2xl font-semibold text-slate-900">
-            {beneficiaries.length}
-          </p>
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Across {uniqueBenCategories || 1} {uniqueBenCategories === 1 ? "category" : "categories"}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("split")}
-          className="group rounded-2xl bg-[#F2F8FF] p-5 text-left transition hover:bg-[#E7F3FF]"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-            <span>Active Split Rule</span>
-            <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
-          </div>
-          <p className="mt-4 text-2xl font-semibold text-slate-900">{activeRuleCount}</p>
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            {rules.length} total rules configured
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("profile")}
-          className="group rounded-2xl bg-[#F2F8FF] p-5 text-left transition hover:bg-[#E7F3FF]"
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-            <span>Expected Salary Date</span>
-            <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
-          </div>
-          <p className="mt-4 text-2xl font-semibold text-slate-900">
-            {ordinalSuffix(user?.expected_payday || 25)} of month
-          </p>
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Expected: {formatNaira(user?.expected_salary_kobo || 0)}
-          </p>
-        </button>
-      </div>
-
-      {/* 5 Horizontal Pill Tabs (matching Figma) */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/80 bg-white p-1">
+        {/* Mobile Nav Row */}
+        <nav className="flex items-center gap-5 overflow-x-auto border-t border-slate-100 px-4 py-2 md:hidden">
           {(
             [
+              { key: "dashboard", label: "Dashboard" },
               { key: "transactions", label: "Transactions" },
-              { key: "split", label: "Split" },
-              { key: "wallets", label: "Wallets" },
-              { key: "beneficiary", label: "Beneficiary" },
-              { key: "profile", label: "Profile & Verification" },
-            ] as Array<{ key: TabKey; label: string }>
-          ).map((tab) => (
+              { key: "destination", label: "Destination" },
+              { key: "rules", label: "Split Rules" },
+            ] as Array<{ key: NavSection; label: string }>
+          ).map((item) => (
             <button
-              key={tab.key}
+              key={item.key}
               type="button"
-              onClick={() => {
-                setActiveTab(tab.key);
-                setSearchQuery("");
-              }}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                activeTab === tab.key
-                  ? "bg-slate-100 text-slate-900 shadow-2xs"
-                  : "text-slate-500 hover:text-slate-800"
+              onClick={() => setActiveNav(item.key)}
+              className={`whitespace-nowrap text-xs font-medium ${
+                activeNav === item.key ? "text-[#27A6FF]" : "text-slate-500"
               }`}
             >
-              {tab.label}
+              {item.label}
             </button>
           ))}
-        </div>
+        </nav>
+      </header>
 
-        <div className="flex items-center gap-2">
-          {activeTab === "wallets" && (
-            <button
-              type="button"
-              onClick={() => openModal("wallet")}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#27A6FF] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1996F0]"
-            >
-              <Plus className="h-3.5 w-3.5" /> New Wallet
-            </button>
+      {/* DARK HERO HEADER BANNER MATCHING FIGMA */}
+      <div className="bg-[radial-gradient(ellipse_65%_120%_at_55%_25%,#0D3559_0%,#07111E_52%,#05070B_100%)] pt-8 pb-24 text-white">
+        <div className="mx-auto max-w-[1360px] px-4 sm:px-8">
+          {toastMsg && (
+            <div className="mb-5 flex items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-2.5 text-xs font-medium text-emerald-200">
+              <span>{toastMsg}</span>
+              <button type="button" onClick={() => setToastMsg(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           )}
-          {activeTab === "beneficiary" && (
-            <button
-              type="button"
-              onClick={() => openModal("beneficiary")}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#27A6FF] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1996F0]"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add Beneficiary
-            </button>
-          )}
-          {activeTab === "split" && (
-            <button
-              type="button"
-              onClick={() => openModal("rule")}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#27A6FF] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1996F0]"
-            >
-              <Plus className="h-3.5 w-3.5" /> New Split Rule
-            </button>
-          )}
+
+          <div className="grid items-center gap-6 lg:grid-cols-12">
+            {/* Left Greeting */}
+            <div className="lg:col-span-4">
+              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[26px]">
+                {getTimeGreeting()}, {user?.first_name || "Paul"}!
+              </h1>
+              <p className="mt-1.5 text-xs text-slate-400">
+                {formatFullDateWithOrdinal(new Date())}
+              </p>
+            </div>
+
+            {/* Center Translucent Notification Card */}
+            <div className="lg:col-span-4">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-md">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
+                    <Bell className="h-3.5 w-3.5 text-[#27A6FF]" /> Notification
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("transactions")}
+                    className="inline-flex items-center gap-0.5 font-medium text-[#27A6FF] hover:underline"
+                  >
+                    View <ChevronRight className="h-3 w-3" />
+                  </button>
+                </div>
+
+                <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-slate-200">
+                  {latestSplitTx
+                    ? `${latestSplitTx.description || "Automated salary split"} (${formatNaira(latestSplitTx.amount_kobo)}) completed successfully.`
+                    : `Welcome to PaySplit! Your virtual account ${accountNumber} is ready to receive and partition your salary.`}
+                </p>
+
+                <div className="mt-3 flex items-center justify-center gap-1.5">
+                  <span className="h-1 w-4 rounded-full bg-[#27A6FF]" />
+                  <span className="h-1 w-1.5 rounded-full bg-white/25" />
+                  <span className="h-1 w-1.5 rounded-full bg-white/25" />
+                </div>
+              </div>
+            </div>
+
+            {/* Right Action Buttons: Pay Salary, Export, + Create Wallet */}
+            <div className="flex flex-wrap items-center gap-2.5 lg:col-span-4 lg:justify-end">
+              <button
+                type="button"
+                onClick={() => openModal("simulate")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#27A6FF]/40 bg-[#27A6FF]/15 px-3.5 py-2.5 text-xs font-medium text-[#7CC8FF] transition hover:bg-[#27A6FF]/25"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" /> Pay Salary
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-4 py-2.5 text-xs font-medium text-white transition hover:bg-white/[0.14]"
+              >
+                Export <Download className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openModal("wallet")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#27A6FF] px-4 py-2.5 text-xs font-medium text-white shadow-lg shadow-[#27A6FF]/25 transition hover:bg-[#1996F0]"
+              >
+                <Plus className="h-3.5 w-3.5" /> Create Wallet
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* TAB 1: TRANSACTIONS (Financial Activity) */}
-      {activeTab === "transactions" && (
-        <div className="mt-5 rounded-2xl border border-slate-200/80 bg-white p-6">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <h3 className="text-base font-semibold text-slate-900">Financial Activity</h3>
-            <div className="flex flex-wrap items-center gap-2.5">
+      {/* MAIN BODY OVERLAPPING THE DARK HERO */}
+      <main className="mx-auto -mt-14 max-w-[1360px] px-4 pb-14 sm:px-8">
+        {/* TOP 4 KPI CARDS (MATCHING FIGMA) */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Card 1: Salary Account Balance */}
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+            <p className="text-xs font-medium text-slate-500">Salary Account Balance</p>
+            <div className="mt-3 flex items-center gap-2.5">
+              <span className="text-2xl font-bold tracking-tight text-slate-900">
+                {hideBalance ? "••••••••" : formatNaira(primaryKobo)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setHideBalance((prev) => !prev)}
+                className="rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Toggle balance visibility"
+              >
+                {hideBalance ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+            <div className="mt-2.5 flex items-center gap-2 text-[11px]">
+              <span className="font-mono text-slate-400">
+                {maskedAccount} {fullName}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAccountDetailsOpen(true)}
+                className="font-medium text-[#27A6FF] hover:underline"
+              >
+                View Account Details
+              </button>
+            </div>
+          </div>
+
+          {/* Card 2: Split Allocation */}
+          <button
+            type="button"
+            onClick={() => setActiveNav("rules")}
+            className="group rounded-2xl border border-slate-200/80 bg-[#F4F9FF] p-5 text-left shadow-xs transition hover:bg-[#EAF4FF]"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+              <span>Split Allocation</span>
+              <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
+            </div>
+            <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+              {hideBalance ? "••••••••" : formatNaira(totalSplitAllocKobo)}
+            </p>
+            <div className="mt-2.5 flex items-center gap-3 text-[11px]">
+              <span className="text-slate-500">{activeRules.length} Split running</span>
+              <span className="font-medium text-emerald-600">↑ {splitSharePct}% of Salary</span>
+            </div>
+          </button>
+
+          {/* Card 3: Total in Wallets */}
+          <button
+            type="button"
+            onClick={() => setActiveNav("destination")}
+            className="group rounded-2xl border border-slate-200/80 bg-[#F4F9FF] p-5 text-left shadow-xs transition hover:bg-[#EAF4FF]"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+              <span>Total in Wallets</span>
+              <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
+            </div>
+            <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+              {hideBalance ? "••••••••" : formatNaira(totalWalletsKobo)}
+            </p>
+            <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500">
+              <span>{wallets.length} Active wallets</span>
+              <span>{targetWalletsCount} Target wallets</span>
+            </div>
+          </button>
+
+          {/* Card 4: Expected Next Split Run */}
+          <button
+            type="button"
+            onClick={() => openModal("simulate")}
+            className="group rounded-2xl border border-slate-200/80 bg-[#F4F9FF] p-5 text-left shadow-xs transition hover:bg-[#EAF4FF]"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+              <span>Expected Next Split Run</span>
+              <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
+            </div>
+            <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+              {getNextPaydayLabel(user?.expected_payday || 25)}
+            </p>
+            <div className="mt-2.5 flex items-center justify-between text-[11px]">
+              <span className="text-slate-500">Fund Status:</span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-medium ${
+                  primaryKobo > 0
+                    ? "bg-emerald-50 text-emerald-600"
+                    : "bg-rose-50 text-rose-500"
+                }`}
+              >
+                {primaryKobo > 0 ? "Ready" : "Unavailable"}
+              </span>
+            </div>
+          </button>
+        </div>
+
+        {/* OVERVIEW VIEW (MATCHING FIGMA DASHBOARD) */}
+        {activeNav === "dashboard" && (
+          <>
+            {/* MIDDLE ANALYTICS ROW: CASH FLOW BAR CHART + SALARY PARTITION DONUT */}
+            <div className="mt-6 grid gap-6 lg:grid-cols-12">
+              {/* Left 8 Cols: Salary Allocation & Split Cash Flow */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-8">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-800">
+                      Salary Allocation &amp; Split Cash Flow
+                    </h2>
+                    <div className="mt-2 flex items-baseline gap-2.5">
+                      <span className="text-2xl font-bold tracking-tight text-slate-900">
+                        {formatNaira(referenceSalaryKobo)}
+                      </span>
+                      <span className="text-xs font-medium text-emerald-600">
+                        +18% <span className="text-slate-400">from last month</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-slate-600">
+                      <span className="h-2 w-2 rounded-full bg-[#27A6FF]" /> Wallets
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-slate-600">
+                      <span className="h-2 w-2 rounded-full bg-slate-900" /> Beneficiaries
+                    </span>
+                    <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-600">
+                      Jun 25 - Feb 26
+                    </span>
+                  </div>
+                </div>
+
+                {/* Diverging Bar Chart */}
+                <div className="relative mt-6">
+                  <div className="grid grid-cols-9 gap-2 sm:gap-4">
+                    {monthlyCashFlow.map((item, idx) => {
+                      const isSelected = hoveredMonthIdx === idx;
+                      return (
+                        <div
+                          key={item.label}
+                          onMouseEnter={() => setHoveredMonthIdx(idx)}
+                          className="group relative flex flex-col items-center"
+                        >
+                          {/* Hover Tooltip Card */}
+                          {isSelected && (
+                            <div className="pointer-events-none absolute -top-2 left-1/2 z-10 hidden w-44 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-2.5 text-[11px] shadow-lg sm:block">
+                              <p className="font-medium text-slate-400">{item.label}, 2026</p>
+                              <div className="mt-1 flex items-center justify-between">
+                                <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-[#27A6FF]" />+
+                                  {formatNaira(item.inKobo)}
+                                </span>
+                                <span className="text-[10px] text-emerald-600">↑ 2.5%</span>
+                              </div>
+                              <div className="mt-0.5 flex items-center justify-between">
+                                <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-slate-900" />-
+                                  {formatNaira(item.outKobo)}
+                                </span>
+                                <span className="text-[10px] text-amber-600">↓ 2.5%</span>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Upper Positive Half (Wallets) */}
+                          <div className="flex h-28 w-full items-end justify-center border-b border-dashed border-slate-200 pb-1.5">
+                            <div
+                              style={{ height: `${item.walletUp}%` }}
+                              className={`w-5 rounded-t-lg transition-all sm:w-8 ${
+                                isSelected
+                                  ? "bg-[#27A6FF] shadow-md shadow-[#27A6FF]/30"
+                                  : "bg-[#27A6FF]/20 group-hover:bg-[#27A6FF]/60"
+                              }`}
+                            />
+                          </div>
+
+                          {/* Lower Negative Half (Beneficiaries) */}
+                          <div className="flex h-20 w-full items-start justify-center pt-1.5">
+                            <div
+                              style={{ height: `${item.benDown}%` }}
+                              className={`w-5 rounded-b-lg transition-all sm:w-8 ${
+                                isSelected
+                                  ? "bg-[#0B1220]"
+                                  : "bg-slate-200 group-hover:bg-slate-400"
+                              }`}
+                            />
+                          </div>
+
+                          <span
+                            className={`mt-2 text-[11px] ${
+                              isSelected ? "font-semibold text-slate-900" : "text-slate-400"
+                            }`}
+                          >
+                            {item.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right 4 Cols: Salary Partition Donut Ring */}
+              <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-800">Salary Partition</h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("rules")}
+                    className="inline-flex items-center gap-0.5 text-xs font-medium text-[#27A6FF] hover:underline"
+                  >
+                    See rules <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* SVG Donut Chart */}
+                <div className="my-4 flex items-center justify-center">
+                  <div className="relative flex h-44 w-44 items-center justify-center">
+                    <svg className="h-44 w-44 -rotate-90" viewBox="0 0 128 128">
+                      <circle
+                        cx="64"
+                        cy="64"
+                        r={ringRadius}
+                        fill="transparent"
+                        stroke="#E2E8F0"
+                        strokeWidth="12"
+                      />
+                      {/* Wallets Arc */}
+                      <circle
+                        cx="64"
+                        cy="64"
+                        r={ringRadius}
+                        fill="transparent"
+                        stroke="#27A6FF"
+                        strokeWidth="12"
+                        strokeDasharray={`${walletArc} ${ringCircumference}`}
+                        strokeLinecap="round"
+                      />
+                      {/* Beneficiaries Arc */}
+                      <circle
+                        cx="64"
+                        cy="64"
+                        r={ringRadius}
+                        fill="transparent"
+                        stroke="#0B1220"
+                        strokeWidth="12"
+                        strokeDasharray={`${beneficiaryArc} ${ringCircumference}`}
+                        strokeDashoffset={-walletArc}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className="text-[10px] text-slate-400">Salary Remaining</span>
+                      <span className="mt-0.5 text-base font-bold text-slate-900">
+                        {formatNaira(remainingSimKobo)}
+                      </span>
+                      <span className="mt-0.5 text-[10px] font-medium text-emerald-600">
+                        {remainingPct}% Left
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom Partition Summary Columns */}
+                <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("destination")}
+                    className="flex items-center justify-between border-l-2 border-[#27A6FF] pl-3 text-left"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">
+                        {formatNaira(walletAllocKobo)}
+                      </p>
+                      <p className="text-[11px] text-slate-400">Wallets</p>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("destination")}
+                    className="flex items-center justify-between border-l-2 border-slate-900 pl-3 text-left"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">
+                        {formatNaira(beneficiaryAllocKobo)}
+                      </p>
+                      <p className="text-[11px] text-slate-400">Beneficiaries</p>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* BOTTOM ACTIVITY ROW: RECENT ACTIVITY & SPLITS + WALLETS LIST */}
+            <div className="mt-6 grid gap-6 lg:grid-cols-12">
+              {/* Left 8 Cols: Recent Activity & Splits */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-8">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold text-slate-800">
+                    Recent Activity &amp; Splits
+                  </h2>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search"
+                        className="w-36 rounded-xl border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 placeholder-slate-400 focus:border-[#27A6FF] focus:outline-none sm:w-44"
+                      />
+                    </div>
+
+                    <div className="inline-flex rounded-xl border border-slate-200 p-0.5 text-[11px]">
+                      {(
+                        [
+                          { key: "ALL", label: "All Transactions" },
+                          { key: "WALLETS", label: "Wallets" },
+                          { key: "BENEFICIARIES", label: "Beneficiaries" },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setActivityFilter(tab.key)}
+                          className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                            activityFilter === tab.key
+                              ? "bg-slate-900 text-white"
+                              : "text-slate-500 hover:text-slate-900"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 text-slate-400">
+                        <th className="pb-3 font-medium">Destination / Rule</th>
+                        <th className="pb-3 font-medium">Category</th>
+                        <th className="pb-3 font-medium">Date</th>
+                        <th className="pb-3 font-medium">Status</th>
+                        <th className="pb-3 text-right font-medium">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredTransactions.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400">
+                            No activity yet. Click{" "}
+                            <button
+                              type="button"
+                              onClick={() => openModal("simulate")}
+                              className="font-semibold text-[#27A6FF] hover:underline"
+                            >
+                              Pay Salary
+                            </button>{" "}
+                            in the top banner to trigger your automated split rules.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredTransactions.slice(0, 5).map((tx) => {
+                          const isCredit = tx.tx_type === "SALARY_PAYIN";
+                          return (
+                            <tr key={tx.id} className="hover:bg-slate-50/80">
+                              <td className="py-3.5">
+                                <div className="flex items-center gap-2.5">
+                                  <span
+                                    className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+                                      isCredit
+                                        ? "bg-emerald-50 text-emerald-600"
+                                        : "bg-[#F0F8FF] text-[#27A6FF]"
+                                    }`}
+                                  >
+                                    {isCredit ? (
+                                      <ArrowDownLeft className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <ArrowUpRight className="h-3.5 w-3.5" />
+                                    )}
+                                  </span>
+                                  <span className="font-medium text-slate-800">
+                                    {tx.description || tx.tx_type}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-3.5">
+                                <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
+                                  {tx.tx_type === "SALARY_PAYIN"
+                                    ? "Salary Inflow"
+                                    : tx.tx_type === "WALLET_ALLOCATION"
+                                      ? "Savings"
+                                      : "Payout"}
+                                </span>
+                              </td>
+                              <td className="py-3.5 text-slate-500">
+                                {new Date(tx.created_at).toLocaleDateString("en-US", {
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })}
+                              </td>
+                              <td className="py-3.5">
+                                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-600">
+                                  Success
+                                </span>
+                              </td>
+                              <td
+                                className={`py-3.5 text-right font-semibold ${
+                                  isCredit ? "text-emerald-600" : "text-[#0084E8]"
+                                }`}
+                              >
+                                {isCredit ? "+" : "-"}
+                                {formatNaira(tx.amount_kobo)}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+                  <span className="text-slate-400">
+                    Showing {Math.min(5, filteredTransactions.length)} of{" "}
+                    {filteredTransactions.length} activity entries
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("transactions")}
+                    className="inline-flex items-center gap-0.5 font-medium text-[#27A6FF] hover:underline"
+                  >
+                    View Full Ledger <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Right 4 Cols: Wallets Card */}
+              <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-4">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-slate-800">Wallets</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("destination")}
+                      className="text-slate-400 hover:text-slate-700"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {wallets.length === 0 ? (
+                    <div className="mt-8 rounded-xl border border-dashed border-slate-200 p-6 text-center">
+                      <p className="text-xs font-medium text-slate-600">No wallets yet</p>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        You have no wallets yet. Create one to start partitioning.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => openModal("wallet")}
+                        className="mt-3 inline-flex items-center gap-1 rounded-xl bg-[#27A6FF] px-3.5 py-2 text-xs font-medium text-white"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Create a wallet
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-4 space-y-3">
+                      {wallets.slice(0, 4).map((w, idx) => {
+                        const badgeColor =
+                          WALLET_BADGE_COLORS[idx % WALLET_BADGE_COLORS.length];
+                        return (
+                          <div
+                            key={w.id}
+                            className="flex items-center justify-between rounded-xl border border-slate-100 bg-[#FAFAFA] p-3 transition hover:border-slate-200"
+                          >
+                            <div className="flex items-center gap-3">
+                              <span
+                                className={`flex h-9 w-9 items-center justify-center rounded-xl ${badgeColor}`}
+                              >
+                                <Sparkles className="h-4 w-4" />
+                              </span>
+                              <div>
+                                <p className="text-xs font-semibold text-slate-900">{w.name}</p>
+                                <p className="text-[11px] text-slate-400">{w.category}</p>
+                              </div>
+                            </div>
+                            <span className="text-xs font-bold text-slate-900">
+                              {formatNaira(w.balance_kobo)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openModal("wallet")}
+                  className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Purpose Wallet
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* TRANSACTIONS FULL LEDGER VIEW */}
+        {activeNav === "transactions" && (
+          <div className="mt-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Full Double-Entry Ledger
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Every kobo deposited and routed across wallets and external banks
+                </p>
+              </div>
               <div className="relative">
                 <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search"
-                  className="rounded-xl border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 placeholder-slate-400 focus:border-[#27A6FF] focus:outline-none"
+                  placeholder="Search reference or description..."
+                  className="rounded-xl border border-slate-200 py-2 pr-3 pl-8 text-xs text-slate-800 focus:border-[#27A6FF] focus:outline-none"
                 />
               </div>
-
-              <div className="inline-flex rounded-xl border border-slate-200 p-0.5 text-xs">
-                {(["ALL", "CREDIT", "DEBIT"] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setTxFilter(f)}
-                    className={`rounded-lg px-3 py-1 font-medium transition ${
-                      txFilter === f
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-500 hover:text-slate-900"
-                    }`}
-                  >
-                    {f === "ALL" ? "All" : f === "CREDIT" ? "Money In" : "Money Out"}
-                  </button>
-                ))}
-              </div>
             </div>
-          </div>
 
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 text-slate-400">
-                  <th className="pb-3 font-medium">Reference</th>
-                  <th className="pb-3 font-medium">Destination / Source</th>
-                  <th className="pb-3 font-medium">Category</th>
-                  <th className="pb-3 font-medium">Date</th>
-                  <th className="pb-3 font-medium">Status</th>
-                  <th className="pb-3 text-right font-medium">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredTransactions.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-400">
-                      No transactions yet. Click{" "}
-                      <strong className="text-slate-700">Pay salary (Simulate Deposit)</strong>{" "}
-                      above to see live double-entry postings.
-                    </td>
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-slate-400">
+                    <th className="pb-3 font-medium">Reference</th>
+                    <th className="pb-3 font-medium">Description</th>
+                    <th className="pb-3 font-medium">Type</th>
+                    <th className="pb-3 font-medium">Date</th>
+                    <th className="pb-3 font-medium">Status</th>
+                    <th className="pb-3 text-right font-medium">Amount</th>
                   </tr>
-                ) : (
-                  filteredTransactions.map((tx) => {
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredTransactions.map((tx) => {
                     const isCredit = tx.tx_type === "SALARY_PAYIN";
                     return (
                       <tr key={tx.id} className="hover:bg-slate-50/70">
-                        <td className="py-3.5 font-mono text-slate-700">{tx.reference}</td>
-                        <td className="py-3.5 font-medium text-slate-800">
-                          {tx.description || tx.tx_type}
-                        </td>
-                        <td className="py-3.5">
-                          <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
-                            {tx.tx_type.replace("_", " ")}
-                          </span>
+                        <td className="py-3.5 font-mono text-slate-600">{tx.reference}</td>
+                        <td className="py-3.5 font-medium text-slate-900">{tx.description}</td>
+                        <td className="py-3.5 text-slate-500">
+                          {tx.tx_type.replace("_", " ")}
                         </td>
                         <td className="py-3.5 text-slate-500">
-                          {new Date(tx.created_at).toLocaleDateString("en-US", {
+                          {new Date(tx.created_at).toLocaleString("en-US", {
                             month: "short",
                             day: "numeric",
                             year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
                           })}
                         </td>
                         <td className="py-3.5">
                           <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-600">
-                            Success
+                            {tx.status}
                           </span>
                         </td>
                         <td
                           className={`py-3.5 text-right font-semibold ${
-                            isCredit ? "text-emerald-600" : "text-slate-700"
+                            isCredit ? "text-emerald-600" : "text-slate-900"
                           }`}
                         >
-                          {isCredit ? "" : "-"}
+                          {isCredit ? "+" : "-"}
                           {formatNaira(tx.amount_kobo)}
                         </td>
                       </tr>
                     );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: SPLIT (All Split Rules) */}
-      {activeTab === "split" && (
-        <div className="mt-5 rounded-2xl border border-slate-200/80 bg-white p-6">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <h3 className="text-base font-semibold text-slate-900">All Split Rules</h3>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative">
-                <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search"
-                  className="rounded-xl border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 placeholder-slate-400 focus:border-[#27A6FF] focus:outline-none"
-                />
-              </div>
-
-              <div className="inline-flex rounded-xl border border-slate-200 p-0.5 text-xs">
-                {(["ALL", "ACTIVE", "PAUSED"] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setRuleFilter(f)}
-                    className={`rounded-lg px-3 py-1 font-medium transition ${
-                      ruleFilter === f
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-500 hover:text-slate-900"
-                    }`}
-                  >
-                    {f === "ALL" ? "All" : f === "ACTIVE" ? "Active" : "Paused"}
-                  </button>
-                ))}
-              </div>
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
+        )}
 
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 text-slate-400">
-                  <th className="pb-3 font-medium">Priority</th>
-                  <th className="pb-3 font-medium">Rule Name</th>
-                  <th className="pb-3 font-medium">Destination</th>
-                  <th className="pb-3 font-medium">Method</th>
-                  <th className="pb-3 font-medium">Status</th>
-                  <th className="pb-3 text-right font-medium">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredRules.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-400">
-                      No split rules yet. Click{" "}
-                      <strong className="text-slate-700">+ New Split Rule</strong> to automate
-                      your salary routing.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredRules.map((r) => {
-                    const dest =
-                      r.destination_type === "WALLET"
-                        ? `${wallets.find((w) => w.id === r.wallet_id)?.name || "Purpose Wallet"} (wallet)`
-                        : `${beneficiaries.find((b) => b.id === r.beneficiary_id)?.name || "Beneficiary"}`;
-                    return (
-                      <tr key={r.id} className="hover:bg-slate-50/70">
-                        <td className="py-3.5 font-mono font-semibold text-[#0084E8]">
-                          #{r.priority}
-                        </td>
-                        <td className="py-3.5 font-medium text-slate-800">{r.name}</td>
-                        <td className="py-3.5 text-slate-600">{dest}</td>
-                        <td className="py-3.5 font-semibold text-slate-900">
-                          {r.allocation_method === "FIXED"
-                            ? formatNaira(r.fixed_amount_kobo)
-                            : `${((r.percentage_bps || 0) / 100).toFixed(0)}%`}
-                        </td>
-                        <td className="py-3.5">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                              (r.status === "ACTIVE")
-                                ? "bg-emerald-50 text-emerald-600"
-                                : "bg-slate-100 text-slate-500"
-                            }`}
+        {/* DESTINATION VIEW (WALLETS + EXTERNAL BENEFICIARIES) */}
+        {activeNav === "destination" && (
+          <div className="mt-6 space-y-6">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">Purpose Wallets</h2>
+                  <p className="text-xs text-slate-400">
+                    Internal vaults for rent, emergencies, travel, and investments
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openModal("wallet")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#27A6FF] px-4 py-2 text-xs font-medium text-white hover:bg-[#1996F0]"
+                >
+                  <Plus className="h-3.5 w-3.5" /> New Wallet
+                </button>
+              </div>
+
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {wallets.map((w, idx) => {
+                  const theme = WALLET_CARD_THEMES[idx % WALLET_CARD_THEMES.length];
+                  const target = w.target_amount_kobo || 0;
+                  const pct =
+                    target > 0
+                      ? Math.min(100, Math.round((w.balance_kobo / target) * 100))
+                      : 0;
+                  return (
+                    <div
+                      key={w.id}
+                      className={`rounded-2xl border p-5 shadow-2xs ${theme.bg}`}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`flex h-9 w-9 items-center justify-center rounded-xl ${theme.iconBg}`}
                           >
-                            {(r.status === "ACTIVE") ? "Active" : "Paused"}
+                            <WalletIcon className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-semibold text-slate-900">{w.name}</h3>
+                            <p className="text-[11px] text-slate-500">{w.category}</p>
+                          </div>
+                        </div>
+                        <span className="text-sm font-bold text-slate-900">
+                          {formatNaira(w.balance_kobo)}
+                        </span>
+                      </div>
+                      <div className="mt-4">
+                        <div className="flex justify-between text-[11px] text-slate-500">
+                          <span>
+                            Target: {target > 0 ? formatNaira(target) : "Open-ended"}
+                          </span>
+                          {target > 0 && <span>{pct}%</span>}
+                        </div>
+                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/70">
+                          <div
+                            className="h-full rounded-full bg-slate-900"
+                            style={{ width: `${target > 0 ? pct : 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    External Bank Beneficiaries
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Verified Nigerian bank accounts receiving automated payday transfers
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openModal("beneficiary")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#27A6FF] px-4 py-2 text-xs font-medium text-white hover:bg-[#1996F0]"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Beneficiary
+                </button>
+              </div>
+
+              <div className="mt-5 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-slate-400">
+                      <th className="pb-3 font-medium">Recipient</th>
+                      <th className="pb-3 font-medium">Bank</th>
+                      <th className="pb-3 font-medium">Account Number</th>
+                      <th className="pb-3 font-medium">Category</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {beneficiaries.map((b) => (
+                      <tr key={b.id}>
+                        <td className="py-3.5 font-medium text-slate-900">
+                          {b.account_name || b.name}
+                        </td>
+                        <td className="py-3.5 text-slate-600">{b.bank_name}</td>
+                        <td className="py-3.5 font-mono text-slate-600">{b.account_number}</td>
+                        <td className="py-3.5">
+                          <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
+                            {b.category}
                           </span>
                         </td>
-                        <td className="py-3.5 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => toggleRule(r)}
-                              title={(r.status === "ACTIVE") ? "Pause rule" : "Resume rule"}
-                              className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-900"
-                            >
-                              {(r.status === "ACTIVE") ? (
-                                <Pause className="h-3.5 w-3.5" />
-                              ) : (
-                                <Play className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteRule(r.id)}
-                              title="Delete rule"
-                              className="rounded-lg border border-slate-200 p-1.5 text-rose-500 hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* TAB 3: WALLETS (Colored Wallet Cards + Slider Progress + Activity) */}
-      {activeTab === "wallets" && (
-        <div className="mt-5 space-y-6">
-          {wallets.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-              <p className="text-sm font-medium text-slate-700">No purpose wallets yet</p>
-              <p className="mt-1 text-xs text-slate-400">
-                Create vaults like Dec Trip Fund, Emergency Buffer, or House Rent.
-              </p>
+        {/* SPLIT RULES VIEW */}
+        {activeNav === "rules" && (
+          <div className="mt-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Automated Split Rules
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Executed sequentially by priority whenever salary lands in your account
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => openModal("wallet")}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#27A6FF] px-4 py-2 text-xs font-medium text-white"
+                onClick={() => openModal("rule")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#27A6FF] px-4 py-2 text-xs font-medium text-white hover:bg-[#1996F0]"
               >
-                <Plus className="h-3.5 w-3.5" /> Create First Wallet
+                <Plus className="h-3.5 w-3.5" /> New Split Rule
               </button>
             </div>
-          ) : (
-            <div className="grid gap-5 md:grid-cols-3">
-              {wallets.map((w, idx) => {
-                const theme = WALLET_THEMES[idx % WALLET_THEMES.length];
-                const target = w.target_amount_kobo || 0;
-                const pct =
-                  target > 0
-                    ? Math.min(100, Math.round((w.balance_kobo / target) * 100))
-                    : 0;
-                return (
-                  <div
-                    key={w.id}
-                    className={`rounded-2xl border p-5 shadow-2xs ${theme.bg}`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`flex h-9 w-9 items-center justify-center rounded-xl ${theme.iconBg}`}
-                        >
-                          <WalletIcon className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <h4 className="text-sm font-semibold text-slate-900">{w.name}</h4>
-                          <p className="text-[11px] text-slate-500">{w.category}</p>
-                        </div>
-                      </div>
-                      <p className="text-base font-bold text-slate-900">
-                        {formatNaira(w.balance_kobo)}
-                      </p>
-                    </div>
 
-                    <div className="mt-5">
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>
-                          Target: {target > 0 ? formatNaira(target) : "No cap"}
-                        </span>
-                        {target > 0 && (
-                          <span className="font-semibold text-slate-700">{pct}%</span>
-                        )}
-                      </div>
-
-                      <div className="relative mt-2 h-3 w-full rounded-full bg-slate-200/80">
-                        <div
-                          className="h-full rounded-full bg-slate-900 transition-all"
-                          style={{ width: `${target > 0 ? pct : 100}%` }}
-                        />
-                        {target > 0 && (
-                          <span
-                            className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-400 bg-white shadow-xs"
-                            style={{ left: `${Math.max(4, Math.min(96, pct))}%` }}
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    <p className="mt-4 text-center text-[11px] text-slate-400">
-                      Created:{" "}
-                      {new Date(w.created_at).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 4: BENEFICIARY (All Beneficiary Table) */}
-      {activeTab === "beneficiary" && (
-        <div className="mt-5 rounded-2xl border border-slate-200/80 bg-white p-6">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <h3 className="text-base font-semibold text-slate-900">All Beneficiary</h3>
-            <div className="relative">
-              <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search"
-                className="rounded-xl border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 placeholder-slate-400 focus:border-[#27A6FF] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 text-slate-400">
-                  <th className="pb-3 font-medium">Recipient / Entity</th>
-                  <th className="pb-3 font-medium">Bank Name</th>
-                  <th className="pb-3 font-medium">Account Number</th>
-                  <th className="pb-3 font-medium">Category</th>
-                  <th className="pb-3 font-medium">Next split</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredBeneficiaries.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-400">
-                      No saved beneficiaries yet. Click{" "}
-                      <strong className="text-slate-700">+ Add Beneficiary</strong> to verify a
-                      Nigerian bank recipient.
-                    </td>
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-slate-400">
+                    <th className="pb-3 font-medium">Priority</th>
+                    <th className="pb-3 font-medium">Rule Name</th>
+                    <th className="pb-3 font-medium">Destination</th>
+                    <th className="pb-3 font-medium">Allocation</th>
+                    <th className="pb-3 font-medium">Status</th>
+                    <th className="pb-3 text-right font-medium">Actions</th>
                   </tr>
-                ) : (
-                  filteredBeneficiaries.map((b) => (
-                    <tr key={b.id} className="hover:bg-slate-50/70">
-                      <td className="py-3.5 font-medium text-slate-800">
-                        {b.account_name || b.name}
-                      </td>
-                      <td className="py-3.5 text-slate-600">{b.bank_name}</td>
-                      <td className="py-3.5 font-mono text-slate-600">
-                        *****{b.account_number.slice(-4)}
-                      </td>
-                      <td className="py-3.5">
-                        <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
-                          {b.category}
-                        </span>
-                      </td>
-                      <td className="py-3.5 font-medium text-slate-800">
-                        {ordinalSuffix(user?.expected_payday || 25)} of month
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {[...rules]
+                    .sort((a, b) => a.priority - b.priority)
+                    .map((r) => {
+                      const dest =
+                        r.destination_type === "WALLET"
+                          ? `${wallets.find((w) => w.id === r.wallet_id)?.name || "Wallet"} (Wallet)`
+                          : `${beneficiaries.find((b) => b.id === r.beneficiary_id)?.name || "Beneficiary"} (Bank)`;
+                      return (
+                        <tr key={r.id}>
+                          <td className="py-3.5 font-mono font-semibold text-[#0084E8]">
+                            #{r.priority}
+                          </td>
+                          <td className="py-3.5 font-medium text-slate-900">{r.name}</td>
+                          <td className="py-3.5 text-slate-600">{dest}</td>
+                          <td className="py-3.5 font-semibold text-slate-900">
+                            {r.allocation_method === "FIXED"
+                              ? formatNaira(r.fixed_amount_kobo)
+                              : `${((r.percentage_bps || 0) / 100).toFixed(0)}%`}
+                          </td>
+                          <td className="py-3.5">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                r.status === "ACTIVE"
+                                  ? "bg-emerald-50 text-emerald-600"
+                                  : "bg-slate-100 text-slate-500"
+                              }`}
+                            >
+                              {r.status === "ACTIVE" ? "Active" : "Paused"}
+                            </span>
+                          </td>
+                          <td className="py-3.5 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleRule(r)}
+                                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50"
+                              >
+                                {r.status === "ACTIVE" ? (
+                                  <Pause className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Play className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteRule(r.id)}
+                                className="rounded-lg border border-slate-200 p-1.5 text-rose-500 hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* VIRTUAL ACCOUNT DETAILS MODAL */}
+      {accountDetailsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccountDetailsOpen(false);
+          }}
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Landmark className="h-4 w-4 text-[#27A6FF]" />
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Salary Virtual Account
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccountDetailsOpen(false)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] text-slate-400">Account Number</p>
+                  <p className="mt-0.5 font-mono text-xl font-bold text-slate-900">
+                    {accountNumber}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={copyAccountNumber}
+                  className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
+                >
+                  {copiedAccount ? (
+                    <Check className="h-4 w-4 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <div className="mt-3 space-y-2 text-xs">
+                <div>
+                  <p className="text-[11px] text-slate-400">Account Name</p>
+                  <p className="font-medium text-slate-900">
+                    {user?.primary_account?.account_name || fullName}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-400">Bank Name</p>
+                  <p className="font-medium text-slate-900">
+                    {user?.primary_account?.bank_name || "Paystack-Titan"}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAccountDetailsOpen(false);
+                openModal("simulate");
+              }}
+              className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#27A6FF] py-2.5 text-xs font-medium text-white hover:bg-[#1996F0]"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" /> Simulate Salary Credit
+            </button>
           </div>
         </div>
       )}
 
-      {/* TAB 5: PROFILE & VERIFICATION (Account Details + KYC Checklist) */}
-      {activeTab === "profile" && (
-        <div className="mt-5 grid gap-6 lg:grid-cols-12">
-          <div className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 lg:col-span-5">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">Account Details</h3>
-              <div className="mt-3 rounded-xl border border-slate-200/80 bg-[#FAFAFA] p-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-[11px] text-slate-400">Account Number:</p>
-                    <p className="mt-1 font-mono text-2xl font-bold tracking-tight text-slate-900">
-                      {user?.primary_account?.account_number || "Not provisioned"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={copyVirtualAccount}
-                    className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
-                  >
-                    {copied ? (
-                      <Check className="h-4 w-4 text-emerald-600" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-2.5 text-xs">
-                  <div>
-                    <p className="text-[11px] text-slate-400">Account Name:</p>
-                    <p className="font-medium text-slate-900">
-                      {user?.primary_account?.account_name ||
-                        `${user?.first_name} ${user?.last_name}`}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-slate-400">Bank Name:</p>
-                    <p className="font-medium text-slate-900">
-                      {user?.primary_account?.bank_name || "Paystack-Titan"}
-                    </p>
-                  </div>
-                </div>
-              </div>
+      {/* SIGN OUT CONFIRMATION MODAL (MATCHING FIGMA) */}
+      {logoutModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLogoutModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-xs rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <LogOut className="h-4 w-4 text-slate-600" />
+              <span>Sign out of Paysplit?</span>
             </div>
-
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">Other Details</h3>
-              <div className="mt-3 space-y-3 rounded-xl border border-slate-200/80 bg-[#FAFAFA] p-4 text-xs">
-                <div>
-                  <p className="text-[11px] text-slate-400">Expected Monthly Salary</p>
-                  <p className="mt-0.5 font-medium text-slate-900">
-                    {formatNaira(user?.expected_salary_kobo || 0)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-slate-400">Phone Number</p>
-                  <p className="mt-0.5 font-medium text-slate-900">
-                    {user?.phone_number || "+234 800 000 0000"}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-slate-400">Government ID / BVN / NIN</p>
-                  <p className="mt-0.5 font-mono font-medium text-slate-900">
-                    ******{user?.primary_account?.account_number?.slice(-4) || "6789"}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 lg:col-span-7">
-            <h3 className="text-sm font-semibold text-slate-900">KYC Verification Checklist:</h3>
-            <div className="mt-4 space-y-3">
-              <div className="flex items-center justify-between rounded-xl border border-slate-200/80 p-4">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">Email OTP Verification</p>
-                  <p className="mt-0.5 text-xs text-slate-400">Verified: {user?.email}</p>
-                </div>
-                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-600">
-                  Approved
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl border border-slate-200/80 p-4">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">
-                    Government ID (NIN / BVN) & Virtual Account
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    Verified via Dojah & Paystack DVA
-                  </p>
-                </div>
-                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-600">
-                  Approved
-                </span>
-              </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+              You will need to enter your email and password again to access your account.
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setLogoutModalOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearToken();
+                  router.push("/");
+                }}
+                className="rounded-xl bg-[#27A6FF] py-2 text-xs font-medium text-white hover:bg-[#1996F0]"
+              >
+                Sign out
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* INTERACTIVE MODALS */}
+      {/* ACTION MODALS (SIMULATE SALARY / CREATE WALLET / BENEFICIARY / SPLIT RULE) */}
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-2xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">
@@ -1363,6 +2041,6 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
-    </AppShell>
+    </div>
   );
 }
