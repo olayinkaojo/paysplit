@@ -2,7 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Bell, Search, ShieldCheck, Split, Wallet } from "lucide-react";
+import {
+  ArrowRight,
+  Bell,
+  ChevronRight,
+  Download,
+  Plus,
+  Search,
+  ShieldCheck,
+  Split,
+  Wallet,
+} from "lucide-react";
 import { getToken } from "@/lib/api";
 import { PaysplitLogo } from "@/components/PaysplitLogo";
 import { AuthModals, AuthModalStep } from "@/components/AuthModals";
@@ -18,7 +28,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#06080D] text-white selection:bg-[#27A6FF] selection:text-white">
       {/* DARK HERO SECTION MATCHING FIGMA */}
-      <div className="relative overflow-hidden bg-[radial-gradient(ellipse_75%_60%_at_72%_32%,rgba(39,166,255,0.22),rgba(6,8,13,0.96)_68%,#06080D_100%)]">
+      <div className="relative overflow-hidden bg-[radial-gradient(ellipse_75%_65%_at_72%_38%,rgba(39,166,255,0.22),rgba(6,8,13,0.97)_66%,#05070B_100%)]">
         {/* TOP NAVIGATION */}
         <header className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
           <Link href="/">
@@ -29,7 +39,7 @@ export default function HomePage() {
             <a href="#features" className="transition hover:text-white">
               About PaySplit
             </a>
-            <a href="#how-it-works" className="transition hover:text-white">
+            <a href="#features" className="transition hover:text-white">
               Blog
             </a>
             <Link href="/admin/login" className="transition hover:text-white">
@@ -66,11 +76,11 @@ export default function HomePage() {
           </div>
         </header>
 
-        {/* HERO SPLIT LAYOUT: LEFT COPY + RIGHT ANGLED LAPTOP DASHBOARD */}
-        <section className="relative mx-auto grid max-w-7xl items-center gap-12 px-6 pt-10 pb-20 lg:grid-cols-12 lg:px-10 lg:pt-14 lg:pb-24">
+        {/* HERO SPLIT LAYOUT: LEFT COPY + LOW-ANGLE FOREGROUND MACBOOK */}
+        <section className="relative mx-auto grid max-w-7xl items-center gap-10 px-6 pt-10 pb-0 lg:min-h-[630px] lg:grid-cols-12 lg:px-10 lg:pt-8">
           {/* LEFT COLUMN */}
-          <div className="z-10 lg:col-span-5">
-            <h1 className="text-4xl leading-[1.12] font-semibold tracking-tight text-white sm:text-5xl lg:text-[52px]">
+          <div className="z-10 pb-12 lg:col-span-5 lg:pb-24">
+            <h1 className="text-4xl leading-[1.1] font-semibold tracking-tight text-white sm:text-5xl lg:text-[54px]">
               We automate salary partitions that ignite financial clarity.
             </h1>
 
@@ -106,127 +116,248 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* RIGHT COLUMN: ANGLED MACBOOK DASHBOARD PREVIEW */}
-          <div className="relative lg:col-span-7">
-            <div className="mx-auto max-w-[660px] [perspective:1400px]">
-              {/* Laptop Screen Frame */}
-              <div className="overflow-hidden rounded-t-2xl border-[6px] border-[#1E2430] bg-[#F8FAFC] text-slate-900 shadow-[0_30px_90px_rgba(39,166,255,0.24)] transition duration-500 lg:[transform:rotateY(-11deg)_rotateX(3deg)]">
-                {/* Browser / App Top Bar */}
-                <div className="flex items-center justify-between border-b border-slate-200/80 bg-white px-4 py-2.5 text-[11px]">
-                  <PaysplitLogo size={18} />
-                  <div className="hidden items-center gap-4 text-slate-500 sm:flex">
-                    <span className="border-b-2 border-[#27A6FF] pb-0.5 font-medium text-slate-900">
-                      Overview
-                    </span>
-                    <span>Transactions</span>
-                    <span>My Vaults</span>
-                    <span>Split Rules</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-slate-400">
-                    <Search className="h-3.5 w-3.5" />
-                    <Bell className="h-3.5 w-3.5" />
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[9px] font-semibold text-white">
-                      PO
-                    </span>
-                  </div>
-                </div>
-
-                {/* Dark Greeting Banner inside Laptop Preview */}
-                <div className="bg-gradient-to-r from-[#070B12] via-[#0B192C] to-[#0B3960] px-5 pt-4 pb-10 text-white">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-sm font-semibold">Good Afternoon, Paul!</div>
-                      <div className="text-[10px] text-slate-400">
-                        Automated salary routing active
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[10px]">
-                        Export
-                      </span>
-                      <span className="rounded-lg bg-[#27A6FF] px-2.5 py-1 text-[10px] font-medium text-white">
-                        + Create Wallet
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Overlapping Metric Cards */}
-                <div className="-mt-6 px-5 pb-5">
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs">
-                      <div className="text-[10px] text-slate-400">Unallocated Balance</div>
-                      <div className="mt-1 text-sm font-bold text-slate-900">₦850,000</div>
-                      <div className="mt-1 text-[9px] text-emerald-600">Paystack Titan • Ready</div>
-                    </div>
-                    <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs">
-                      <div className="text-[10px] text-slate-400">Split Allocated</div>
-                      <div className="mt-1 text-sm font-bold text-slate-900">₦612,500</div>
-                      <div className="mt-1 text-[9px] text-[#27A6FF]">72% of salary</div>
-                    </div>
-                    <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs">
-                      <div className="text-[10px] text-slate-400">Total in Vaults</div>
-                      <div className="mt-1 text-sm font-bold text-slate-900">₦1,610,000</div>
-                      <div className="mt-1 text-[9px] text-slate-500">4 Active Vaults</div>
-                    </div>
-                    <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs">
-                      <div className="text-[10px] text-slate-400">Next Split Run</div>
-                      <div className="mt-1 text-sm font-bold text-slate-900">Dec 25, 2026</div>
-                      <div className="mt-1 text-[9px] text-amber-600">Scheduled</div>
-                    </div>
+          {/* RIGHT COLUMN: LOW-ANGLE SPACE BLACK MACBOOK PRO SHOWCASE */}
+          <div className="relative z-10 self-end lg:col-span-7 lg:translate-x-6 lg:translate-y-6">
+            <div className="mx-auto max-w-[740px] [perspective:1600px]">
+              {/* Angled 3D Lid + Chassis Group */}
+              <div className="origin-bottom-right transition-transform duration-500 lg:[transform:rotateY(-18deg)_rotateX(11deg)_rotateZ(-2.5deg)]">
+                {/* Space Black Aluminum Display Lid */}
+                <div className="relative overflow-hidden rounded-t-[22px] border-t-[2px] border-r-[2px] border-l-[3px] border-white/25 bg-[#0A0D12] p-[8px] pb-[6px] shadow-[-28px_24px_80px_rgba(0,0,0,0.85),0_0_90px_rgba(39,166,255,0.18)]">
+                  {/* MacBook Display Notch */}
+                  <div className="pointer-events-none absolute top-[7px] left-1/2 z-30 flex h-[15px] w-[88px] -translate-x-1/2 items-center justify-center rounded-b-lg bg-[#0A0D12]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#1C2636] ring-1 ring-white/10" />
                   </div>
 
-                  {/* Bottom Split Partition Row */}
-                  <div className="mt-3 grid grid-cols-12 gap-2.5">
-                    <div className="col-span-7 rounded-xl border border-slate-200/80 bg-white p-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-semibold text-slate-700">
-                          Salary Allocation &amp; Split Cash Flow
+                  {/* Subtle Diagonal Glass Reflection */}
+                  <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-tr from-transparent via-white/[0.03] to-white/[0.08]" />
+
+                  {/* Inner Screen Viewport */}
+                  <div className="overflow-hidden rounded-t-[13px] bg-[#F5F7FA] text-slate-900">
+                    {/* Top App Navbar */}
+                    <div className="flex items-center justify-between border-b border-slate-200/80 bg-white px-4 py-2 text-[10px]">
+                      <PaysplitLogo size={16} />
+                      <div className="hidden items-center gap-4 text-slate-500 sm:flex">
+                        <span className="border-b-2 border-[#27A6FF] pb-0.5 font-semibold text-slate-900">
+                          Dashboard
                         </span>
-                        <span className="text-[9px] font-medium text-[#27A6FF]">+14.2%</span>
+                        <span>Transactions</span>
+                        <span>My Vaults</span>
+                        <span>Split Rules</span>
                       </div>
-                      <div className="mt-1 text-base font-bold text-slate-900">₦850,000</div>
-                      <div className="mt-2.5 flex h-12 items-end gap-1.5">
-                        {[38, 62, 48, 84, 65, 92, 74, 88].map((h, i) => (
-                          <div
-                            key={i}
-                            style={{ height: `${h}%` }}
-                            className="flex-1 rounded-t bg-[#27A6FF]/85"
-                          />
-                        ))}
+                      <div className="flex items-center gap-2 text-slate-500">
+                        <Search className="h-3 w-3" />
+                        <Bell className="h-3 w-3" />
+                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-1.5 py-0.5 text-[9px] font-medium text-slate-700">
+                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-slate-900 text-[7px] text-white">
+                            P
+                          </span>
+                          Paul
+                        </span>
                       </div>
                     </div>
 
-                    <div className="col-span-5 rounded-xl border border-slate-200/80 bg-white p-3">
-                      <div className="text-[10px] font-semibold text-slate-700">
-                        Salary Partition
+                    {/* Dark Obsidian Hero inside Screen */}
+                    <div className="bg-[radial-gradient(ellipse_65%_120%_at_55%_25%,#0D3559_0%,#07111E_55%,#05070B_100%)] px-4 pt-3.5 pb-10 text-white">
+                      <div className="grid items-center gap-3 sm:grid-cols-12">
+                        <div className="sm:col-span-4">
+                          <div className="text-[13px] font-semibold tracking-tight">
+                            Good Afternoon, Paul!
+                          </div>
+                          <div className="mt-0.5 text-[9px] text-slate-400">
+                            Saturday, December 25th, 2026
+                          </div>
+                        </div>
+
+                        {/* Translucent Notification Card */}
+                        <div className="rounded-xl border border-white/10 bg-white/[0.07] p-2.5 sm:col-span-5">
+                          <div className="flex items-center justify-between text-[8px]">
+                            <span className="inline-flex items-center gap-1 text-slate-300">
+                              <Bell className="h-2.5 w-2.5 text-[#27A6FF]" /> Notification
+                            </span>
+                            <span className="inline-flex items-center text-[#27A6FF]">
+                              View <ChevronRight className="h-2.5 w-2.5" />
+                            </span>
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-[8.5px] leading-snug text-slate-200">
+                            Split ₦47,500 to Emergency wallet account automatically on payday.
+                          </p>
+                        </div>
+
+                        {/* Right Action Buttons */}
+                        <div className="flex items-center justify-end gap-1.5 sm:col-span-3">
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[8.5px]">
+                            Export <Download className="h-2.5 w-2.5" />
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#27A6FF] px-2 py-1 text-[8.5px] font-medium text-white">
+                            <Plus className="h-2.5 w-2.5" /> Create Wallet
+                          </span>
+                        </div>
                       </div>
-                      <div className="mt-2 space-y-1.5 text-[10px]">
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-500">Rent Vault</span>
-                          <span className="font-semibold text-slate-800">35%</span>
+                    </div>
+
+                    {/* Overlapping KPI Cards */}
+                    <div className="-mt-6 px-4 pb-3">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div className="rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-2xs">
+                          <div className="text-[8.5px] text-slate-400">Unallocated Balance</div>
+                          <div className="mt-1 text-sm font-bold text-slate-900">₦850,000</div>
+                          <div className="mt-1 truncate text-[8px] text-slate-400">
+                            Direct deposit via Access Bank PLC{" "}
+                            <span className="text-[#27A6FF]">Configure</span>
+                          </div>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div className="h-full w-[35%] rounded-full bg-[#27A6FF]" />
+
+                        <div className="rounded-xl border border-slate-200/80 bg-[#F4F9FF] p-2.5 shadow-2xs">
+                          <div className="flex items-center justify-between text-[8.5px] text-slate-500">
+                            <span>Split Allocation</span>
+                            <ChevronRight className="h-2.5 w-2.5" />
+                          </div>
+                          <div className="mt-1 text-sm font-bold text-slate-900">₦612,500</div>
+                          <div className="mt-1 flex items-center justify-between text-[8px]">
+                            <span className="text-slate-400">6 Split running</span>
+                            <span className="font-medium text-emerald-600">↑ 72% of salary</span>
+                          </div>
                         </div>
-                        <div className="flex items-center justify-between pt-1">
-                          <span className="text-slate-500">Family Support</span>
-                          <span className="font-semibold text-slate-800">20%</span>
+
+                        <div className="rounded-xl border border-slate-200/80 bg-[#F4F9FF] p-2.5 shadow-2xs">
+                          <div className="flex items-center justify-between text-[8.5px] text-slate-500">
+                            <span>Total in Vaults</span>
+                            <ChevronRight className="h-2.5 w-2.5" />
+                          </div>
+                          <div className="mt-1 text-sm font-bold text-slate-900">₦1,610,000</div>
+                          <div className="mt-1 flex items-center justify-between text-[8px] text-slate-400">
+                            <span>Active Vaults</span>
+                            <span>4 Target Pockets</span>
+                          </div>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div className="h-full w-[20%] rounded-full bg-emerald-500" />
+
+                        <div className="rounded-xl border border-slate-200/80 bg-[#F4F9FF] p-2.5 shadow-2xs">
+                          <div className="flex items-center justify-between text-[8.5px] text-slate-500">
+                            <span>Next Split Run</span>
+                            <ChevronRight className="h-2.5 w-2.5" />
+                          </div>
+                          <div className="mt-1 text-sm font-bold text-slate-900">
+                            Nov 25, 2026
+                          </div>
+                          <div className="mt-1 flex items-center justify-between text-[8px]">
+                            <span className="text-slate-400">Fund Status:</span>
+                            <span className="rounded bg-rose-50 px-1 text-rose-500">
+                              Unavailable
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bottom Analytics Row inside Laptop */}
+                      <div className="mt-2.5 grid grid-cols-12 gap-2">
+                        <div className="col-span-8 rounded-xl border border-slate-200/80 bg-white p-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[9px] font-semibold text-slate-700">
+                              Salary Allocation &amp; Split Cash Flow
+                            </span>
+                            <div className="flex items-center gap-2 text-[8px] text-slate-400">
+                              <span className="inline-flex items-center gap-1">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#27A6FF]" />
+                                Savings Vaults
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span className="h-1.5 w-1.5 rounded-full bg-slate-900" />
+                                Transfers &amp; Bills
+                              </span>
+                            </div>
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold text-slate-900">
+                            ₦850,000{" "}
+                            <span className="text-[8px] font-normal text-emerald-600">
+                              +18% from last month
+                            </span>
+                          </div>
+                          <div className="mt-2 grid grid-cols-8 items-end gap-1.5 border-b border-dashed border-slate-200 pb-1">
+                            {[34, 48, 38, 78, 52, 64, 46, 56].map((h, i) => (
+                              <div key={i} className="flex h-12 items-end justify-center">
+                                <div
+                                  style={{ height: `${h}%` }}
+                                  className={`w-3.5 rounded-t ${
+                                    i === 3 ? "bg-[#27A6FF]" : "bg-[#27A6FF]/25"
+                                  }`}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="col-span-4 rounded-xl border border-slate-200/80 bg-white p-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[9px] font-semibold text-slate-700">
+                              Salary Partition
+                            </span>
+                            <span className="text-[8px] text-[#27A6FF]">See rules ›</span>
+                          </div>
+                          <div className="mt-2 flex items-center justify-center">
+                            <div className="relative flex h-16 w-16 items-center justify-center">
+                              <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
+                                <circle
+                                  cx="32"
+                                  cy="32"
+                                  r="24"
+                                  fill="transparent"
+                                  stroke="#E2E8F0"
+                                  strokeWidth="6"
+                                />
+                                <circle
+                                  cx="32"
+                                  cy="32"
+                                  r="24"
+                                  fill="transparent"
+                                  stroke="#27A6FF"
+                                  strokeWidth="6"
+                                  strokeDasharray="92 151"
+                                  strokeLinecap="round"
+                                />
+                                <circle
+                                  cx="32"
+                                  cy="32"
+                                  r="24"
+                                  fill="transparent"
+                                  stroke="#0B1220"
+                                  strokeWidth="6"
+                                  strokeDasharray="24 151"
+                                  strokeDashoffset="-92"
+                                  strokeLinecap="round"
+                                />
+                              </svg>
+                              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                                <span className="text-[6.5px] text-slate-400">Remaining</span>
+                                <span className="text-[8.5px] font-bold text-slate-900">
+                                  ₦237,500
+                                </span>
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
+                </div>
+
+                {/* Space Black Lower Chassis Deck with Thunderbolt / USB-C Ports & Side Vent */}
+                <div className="relative -ml-[11%] h-[22px] w-[113%] rounded-b-[14px] border-t border-white/20 bg-gradient-to-r from-[#262B34] via-[#3A404C] to-[#1A1E26] shadow-[0_24px_45px_rgba(0,0,0,0.95)]">
+                  {/* Recessed USB-C / MagSafe Port Cutouts on Left Edge */}
+                  <div className="absolute top-1/2 left-10 flex -translate-y-1/2 items-center gap-2.5">
+                    <span className="h-1.5 w-4 rounded-full bg-[#090B0F] ring-1 ring-white/10" />
+                    <span className="h-1.5 w-3.5 rounded-full bg-[#090B0F] ring-1 ring-white/10" />
+                    <span className="h-1.5 w-3.5 rounded-full bg-[#090B0F] ring-1 ring-white/10" />
+                  </div>
+                  {/* Center Thumb Notch */}
+                  <div className="mx-auto h-1.5 w-20 rounded-b-md bg-[#181C23]" />
                 </div>
               </div>
-
-              {/* MacBook Base Lip */}
-              <div className="mx-auto h-3 w-[104%] -translate-x-[2%] rounded-b-xl bg-gradient-to-b from-[#333B48] to-[#1A202B] shadow-2xl" />
             </div>
           </div>
         </section>
+
+        {/* Dark Desk Foreground Ledge matching Figma */}
+        <div className="relative z-20 h-6 w-full border-t border-white/[0.06] bg-gradient-to-b from-[#13171F] to-[#06080D]" />
       </div>
 
       {/* CORE CAPABILITIES SECTION */}
